@@ -3,13 +3,27 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Plataforma RMM - API de Monitoramento e Gerenciamento Remoto
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Autenticação
+  - name: devices
+    description: Gerenciamento de dispositivos
+  - name: metrics
+    description: Métricas de desempenho
+  - name: alerts
+    description: Alertas configuráveis
+  - name: events
+    description: Eventos e logs
+  - name: dashboard
+    description: Estatísticas do painel
+  - name: audit
+    description: Registros de auditoria
 paths:
   /healthz:
     get:
@@ -24,7 +38,528 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Fazer login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginInput"
+      responses:
+        "200":
+          description: Login realizado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          description: Credenciais inválidas
+
+  /auth/register:
+    post:
+      operationId: register
+      tags: [auth]
+      summary: Registrar novo usuário
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterInput"
+      responses:
+        "201":
+          description: Usuário criado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+
+  /auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Obter dados do usuário autenticado
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Dados do usuário
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          description: Não autenticado
+
+  /dashboard/stats:
+    get:
+      operationId: getDashboardStats
+      tags: [dashboard]
+      summary: Estatísticas gerais do painel
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Estatísticas do painel
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardStats"
+
+  /devices:
+    get:
+      operationId: listDevices
+      tags: [devices]
+      summary: Listar dispositivos
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [online, offline, all]
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Lista de dispositivos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Device"
+    post:
+      operationId: createDevice
+      tags: [devices]
+      summary: Cadastrar novo dispositivo
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceInput"
+      responses:
+        "201":
+          description: Dispositivo criado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Device"
+
+  /devices/register:
+    post:
+      operationId: registerAgent
+      tags: [devices]
+      summary: Agente registra dispositivo no servidor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgentRegisterInput"
+      responses:
+        "200":
+          description: Dispositivo registrado com token de agente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentRegisterResponse"
+
+  /devices/{id}:
+    get:
+      operationId: getDevice
+      tags: [devices]
+      summary: Obter detalhes de um dispositivo
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Detalhes do dispositivo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceDetail"
+        "404":
+          description: Dispositivo não encontrado
+    put:
+      operationId: updateDevice
+      tags: [devices]
+      summary: Atualizar dispositivo
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceUpdate"
+      responses:
+        "200":
+          description: Dispositivo atualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Device"
+    delete:
+      operationId: deleteDevice
+      tags: [devices]
+      summary: Remover dispositivo
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Dispositivo removido
+
+  /devices/{id}/heartbeat:
+    post:
+      operationId: deviceHeartbeat
+      tags: [devices]
+      summary: Agente envia heartbeat para indicar que está online
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HeartbeatInput"
+      responses:
+        "200":
+          description: Heartbeat recebido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HeartbeatResponse"
+
+  /devices/{id}/metrics:
+    get:
+      operationId: listDeviceMetrics
+      tags: [metrics]
+      summary: Obter métricas do dispositivo (últimas 60 leituras)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Métricas do dispositivo
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Metric"
+    post:
+      operationId: postDeviceMetrics
+      tags: [metrics]
+      summary: Agente envia métricas do dispositivo
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MetricInput"
+      responses:
+        "201":
+          description: Métricas registradas
+
+  /devices/{id}/latest-metrics:
+    get:
+      operationId: getDeviceLatestMetrics
+      tags: [metrics]
+      summary: Obter métricas mais recentes do dispositivo
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Métricas mais recentes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Metric"
+
+  /devices/{id}/events:
+    get:
+      operationId: listDeviceEvents
+      tags: [events]
+      summary: Obter eventos do dispositivo (últimos 50)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Eventos do dispositivo
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Event"
+
+  /devices/{id}/command:
+    post:
+      operationId: sendDeviceCommand
+      tags: [devices]
+      summary: Enviar comando administrativo ao dispositivo
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CommandInput"
+      responses:
+        "200":
+          description: Comando enviado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommandResponse"
+
+  /alerts:
+    get:
+      operationId: listAlerts
+      tags: [alerts]
+      summary: Listar configurações de alerta
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Lista de alertas
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Alert"
+    post:
+      operationId: createAlert
+      tags: [alerts]
+      summary: Criar configuração de alerta
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AlertInput"
+      responses:
+        "201":
+          description: Alerta criado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Alert"
+
+  /alerts/{id}:
+    put:
+      operationId: updateAlert
+      tags: [alerts]
+      summary: Atualizar alerta
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AlertUpdate"
+      responses:
+        "200":
+          description: Alerta atualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Alert"
+    delete:
+      operationId: deleteAlert
+      tags: [alerts]
+      summary: Remover alerta
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Alerta removido
+
+  /alert-events:
+    get:
+      operationId: listAlertEvents
+      tags: [alerts]
+      summary: Listar eventos de alerta disparados
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: resolved
+          in: query
+          schema:
+            type: boolean
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+      responses:
+        "200":
+          description: Lista de eventos de alerta
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AlertEvent"
+
+  /alert-events/{id}/resolve:
+    post:
+      operationId: resolveAlertEvent
+      tags: [alerts]
+      summary: Marcar evento de alerta como resolvido
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Evento resolvido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertEvent"
+
+  /events:
+    get:
+      operationId: listEvents
+      tags: [events]
+      summary: Listar todos os eventos do sistema
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 100
+        - name: deviceId
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Lista de eventos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Event"
+
+  /audit-logs:
+    get:
+      operationId: listAuditLogs
+      tags: [audit]
+      summary: Listar registros de auditoria
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 100
+      responses:
+        "200":
+          description: Registros de auditoria
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AuditLog"
+
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
   schemas:
     HealthStatus:
       type: object
@@ -34,3 +569,459 @@ components:
       required:
         - status
 
+    LoginInput:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+
+    RegisterInput:
+      type: object
+      required: [name, email, password]
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+        password:
+          type: string
+          minLength: 6
+
+    AuthResponse:
+      type: object
+      required: [token, user]
+      properties:
+        token:
+          type: string
+        user:
+          $ref: "#/components/schemas/User"
+
+    User:
+      type: object
+      required: [id, name, email, role, createdAt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+          enum: [admin, operator, viewer]
+        createdAt:
+          type: string
+          format: date-time
+
+    DashboardStats:
+      type: object
+      required: [totalDevices, onlineDevices, offlineDevices, activeAlerts, recentEvents]
+      properties:
+        totalDevices:
+          type: integer
+        onlineDevices:
+          type: integer
+        offlineDevices:
+          type: integer
+        activeAlerts:
+          type: integer
+        recentEvents:
+          type: integer
+        avgCpuUsage:
+          type: ["number", "null"]
+        avgMemoryUsage:
+          type: ["number", "null"]
+        avgDiskUsage:
+          type: ["number", "null"]
+        devicesByOs:
+          type: array
+          items:
+            $ref: "#/components/schemas/OsGroup"
+
+    OsGroup:
+      type: object
+      required: [os, count]
+      properties:
+        os:
+          type: string
+        count:
+          type: integer
+
+    Device:
+      type: object
+      required: [id, name, hostname, status, createdAt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        hostname:
+          type: string
+        os:
+          type: ["string", "null"]
+        osVersion:
+          type: ["string", "null"]
+        arch:
+          type: ["string", "null"]
+        manufacturer:
+          type: ["string", "null"]
+        model:
+          type: ["string", "null"]
+        cpuModel:
+          type: ["string", "null"]
+        ramTotal:
+          type: ["integer", "null"]
+        status:
+          type: string
+          enum: [online, offline, unknown]
+        lastSeen:
+          type: ["string", "null"]
+          format: date-time
+        agentVersion:
+          type: ["string", "null"]
+        ipAddress:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+
+    DeviceDetail:
+      type: object
+      required: [id, name, hostname, status, createdAt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        hostname:
+          type: string
+        os:
+          type: ["string", "null"]
+        osVersion:
+          type: ["string", "null"]
+        arch:
+          type: ["string", "null"]
+        manufacturer:
+          type: ["string", "null"]
+        model:
+          type: ["string", "null"]
+        cpuModel:
+          type: ["string", "null"]
+        cpuCores:
+          type: ["integer", "null"]
+        ramTotal:
+          type: ["integer", "null"]
+        diskTotal:
+          type: ["integer", "null"]
+        serialNumber:
+          type: ["string", "null"]
+        status:
+          type: string
+          enum: [online, offline, unknown]
+        lastSeen:
+          type: ["string", "null"]
+          format: date-time
+        agentVersion:
+          type: ["string", "null"]
+        ipAddress:
+          type: ["string", "null"]
+        agentToken:
+          type: ["string", "null"]
+        uptime:
+          type: ["integer", "null"]
+        createdAt:
+          type: string
+          format: date-time
+        latestMetrics:
+          oneOf:
+            - $ref: "#/components/schemas/Metric"
+            - type: "null"
+
+    DeviceInput:
+      type: object
+      required: [name, hostname]
+      properties:
+        name:
+          type: string
+        hostname:
+          type: string
+        description:
+          type: string
+
+    DeviceUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+
+    AgentRegisterInput:
+      type: object
+      required: [hostname, registrationKey]
+      properties:
+        hostname:
+          type: string
+        registrationKey:
+          type: string
+        os:
+          type: string
+        osVersion:
+          type: string
+        arch:
+          type: string
+        manufacturer:
+          type: string
+        model:
+          type: string
+        cpuModel:
+          type: string
+        cpuCores:
+          type: integer
+        ramTotal:
+          type: integer
+        diskTotal:
+          type: integer
+        serialNumber:
+          type: string
+        ipAddress:
+          type: string
+        agentVersion:
+          type: string
+
+    AgentRegisterResponse:
+      type: object
+      required: [deviceId, agentToken]
+      properties:
+        deviceId:
+          type: integer
+        agentToken:
+          type: string
+
+    HeartbeatInput:
+      type: object
+      required: [agentToken]
+      properties:
+        agentToken:
+          type: string
+        uptime:
+          type: integer
+        ipAddress:
+          type: string
+
+    HeartbeatResponse:
+      type: object
+      required: [ok, commands]
+      properties:
+        ok:
+          type: boolean
+        commands:
+          type: array
+          items:
+            $ref: "#/components/schemas/PendingCommand"
+
+    PendingCommand:
+      type: object
+      required: [id, type]
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+        payload:
+          type: ["string", "null"]
+
+    Metric:
+      type: object
+      required: [id, deviceId, timestamp]
+      properties:
+        id:
+          type: integer
+        deviceId:
+          type: integer
+        cpuUsage:
+          type: ["number", "null"]
+        memoryUsage:
+          type: ["number", "null"]
+        memoryUsed:
+          type: ["integer", "null"]
+        diskUsage:
+          type: ["number", "null"]
+        diskUsed:
+          type: ["integer", "null"]
+        networkRx:
+          type: ["integer", "null"]
+        networkTx:
+          type: ["integer", "null"]
+        uptime:
+          type: ["integer", "null"]
+        timestamp:
+          type: string
+          format: date-time
+
+    MetricInput:
+      type: object
+      required: [agentToken, cpuUsage, memoryUsage, diskUsage]
+      properties:
+        agentToken:
+          type: string
+        cpuUsage:
+          type: number
+          minimum: 0
+          maximum: 100
+        memoryUsage:
+          type: number
+          minimum: 0
+          maximum: 100
+        memoryUsed:
+          type: integer
+        diskUsage:
+          type: number
+          minimum: 0
+          maximum: 100
+        diskUsed:
+          type: integer
+        networkRx:
+          type: integer
+        networkTx:
+          type: integer
+        uptime:
+          type: integer
+
+    Alert:
+      type: object
+      required: [id, name, type, threshold, enabled, createdAt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        type:
+          type: string
+          enum: [cpu_high, memory_high, disk_full, device_offline, agent_failure]
+        threshold:
+          type: number
+        enabled:
+          type: boolean
+        deviceId:
+          type: ["integer", "null"]
+        createdAt:
+          type: string
+          format: date-time
+
+    AlertInput:
+      type: object
+      required: [name, type, threshold]
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          enum: [cpu_high, memory_high, disk_full, device_offline, agent_failure]
+        threshold:
+          type: number
+        enabled:
+          type: boolean
+          default: true
+        deviceId:
+          type: integer
+
+    AlertUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        threshold:
+          type: number
+        enabled:
+          type: boolean
+
+    AlertEvent:
+      type: object
+      required: [id, alertId, deviceId, message, severity, createdAt]
+      properties:
+        id:
+          type: integer
+        alertId:
+          type: integer
+        deviceId:
+          type: integer
+        deviceName:
+          type: ["string", "null"]
+        alertName:
+          type: ["string", "null"]
+        message:
+          type: string
+        severity:
+          type: string
+          enum: [info, warning, critical]
+        resolvedAt:
+          type: ["string", "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+
+    Event:
+      type: object
+      required: [id, type, message, createdAt]
+      properties:
+        id:
+          type: integer
+        deviceId:
+          type: ["integer", "null"]
+        deviceName:
+          type: ["string", "null"]
+        type:
+          type: string
+        message:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    CommandInput:
+      type: object
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [restart, shutdown, logoff, update_agent, collect_logs]
+        payload:
+          type: string
+
+    CommandResponse:
+      type: object
+      required: [commandId, status]
+      properties:
+        commandId:
+          type: integer
+        status:
+          type: string
+
+    AuditLog:
+      type: object
+      required: [id, action, createdAt]
+      properties:
+        id:
+          type: integer
+        userId:
+          type: ["integer", "null"]
+        userName:
+          type: ["string", "null"]
+        action:
+          type: string
+        entity:
+          type: ["string", "null"]
+        entityId:
+          type: ["integer", "null"]
+        details:
+          type: ["string", "null"]
+        ipAddress:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time

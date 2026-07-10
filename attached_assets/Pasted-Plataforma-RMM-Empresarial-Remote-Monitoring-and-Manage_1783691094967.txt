@@ -1,0 +1,169 @@
+Plataforma RMM Empresarial (Remote Monitoring and Management)
+
+Crie uma plataforma RMM profissional para administração de computadores pertencentes à empresa ou clientes autorizados.
+
+Objetivo
+
+Desenvolver uma solução completa de monitoramento e gerenciamento remoto para Windows, Linux e macOS.
+
+A plataforma deve ser escalável, segura, multiempresa e preparada para milhares de dispositivos.
+
+Tecnologias
+
+Frontend:
+
+React
+TypeScript
+Vite
+Tailwind CSS
+
+Backend:
+
+Node.js
+NestJS
+PostgreSQL
+Redis
+Prisma ORM
+WebSocket
+
+Agente:
+
+Go
+Serviço executado em segundo plano
+Reconexão automática
+Atualização automática
+
+Infraestrutura:
+
+Docker
+Docker Compose
+Nginx ou Caddy
+Funcionalidades
+Dashboard
+Atualização em tempo real
+Dispositivos online/offline
+Pesquisa
+Filtros
+Estatísticas
+Gráficos
+Inventário
+
+Coletar automaticamente:
+
+Nome do computador
+Hostname
+Sistema operacional
+Versão
+Arquitetura
+Número de série
+Fabricante
+Modelo
+CPU
+RAM
+Disco
+GPU (quando disponível)
+Interfaces de rede
+Endereços IP
+Uptime
+Softwares instalados
+Serviços
+Processos
+Atualizações do sistema
+Monitoramento
+
+Atualização contínua de:
+
+Uso de CPU
+Uso de memória
+Uso de disco
+Tráfego de rede
+Processos
+Estado do dispositivo
+Heartbeat para indicar online/offline
+Alertas
+
+Permitir regras configuráveis para:
+
+CPU alta
+Memória alta
+Disco cheio
+Dispositivo offline
+Falha do agente
+Mudanças de hardware
+Administração
+
+Implementar recursos administrativos para dispositivos autorizados:
+
+Reiniciar
+Desligar
+Logoff
+Executar scripts aprovados
+Atualizar o agente
+Coletar logs
+
+Todas as ações devem exigir autenticação, autorização e gerar registros de auditoria.
+
+Segurança
+HTTPS obrigatório
+TLS
+JWT
+Controle de acesso por perfis
+Auditoria completa
+Criptografia de dados sensíveis
+Proteção contra CSRF, XSS e SQL Injection
+Banco de dados
+
+Criar entidades para:
+
+Empresas
+Usuários
+Funções
+Dispositivos
+Inventário
+Métricas
+Alertas
+Eventos
+Logs
+Scripts
+Auditoria
+APIs
+
+Criar APIs REST para:
+
+Login
+Empresas
+Usuários
+Dispositivos
+Inventário
+Métricas
+Alertas
+Logs
+
+Criar WebSockets para atualização em tempo real do painel.
+
+Interface
+
+Criar interface moderna com:
+
+Tema claro/escuro
+Layout responsivo
+Dashboard com cards
+Gráficos
+Tabelas
+Pesquisa
+Filtros
+Barra lateral
+Navegação rápida
+Agente
+
+O agente deve:
+
+Registrar-se no servidor.
+Manter conexão persistente.
+Reconectar automaticamente.
+Enviar heartbeat periódico.
+Atualizar inventário.
+Enviar métricas.
+Receber comandos administrativos autorizados.
+Registrar erros localmente.
+Deploy

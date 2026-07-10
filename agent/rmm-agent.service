@@ -1,0 +1,21 @@
+[Unit]
+Description=Agente RMM - Monitoramento e Gerenciamento Remoto
+After=network.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/rmm-agent
+ExecStart=/usr/bin/node /opt/rmm-agent/rmm-agent.mjs
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=rmm-agent
+Environment=RMM_SERVER=https://SEU-SERVIDOR.replit.app
+Environment=RMM_KEY=SUA-CHAVE-DE-REGISTRO
+# Descomentar e preencher acima com os valores reais
+
+[Install]
+WantedBy=multi-user.target
