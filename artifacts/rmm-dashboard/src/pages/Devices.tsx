@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useListDevices, useCreateDevice, useDeleteDevice, DeviceStatus } from '@workspace/api-client-react';
+import { useListDevices, useCreateDevice, useDeleteDevice, DeviceStatus, Device } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
@@ -7,10 +7,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogTrigger } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Server, Search, Plus, Trash2, Cpu, HardDrive } from 'lucide-react';
+import { Server, Search, Plus, Trash2, Cpu, HardDrive, CheckCircle2, Download, Terminal, Copy } from 'lucide-react';
 import { toast } from 'sonner';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -28,6 +28,8 @@ export default function Devices() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'online' | 'offline'>('all');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [createdDevice, setCreatedDevice] = useState<Device | null>(null);
+  const [isDownloading, setIsDownloading] = useState<'linux' | 'windows' | null>(null);
   const queryClient = useQueryClient();
 
   const { data: devices, isLoading } = useListDevices({ 
@@ -44,16 +46,48 @@ export default function Devices() {
 
   const onSubmitCreate = (data: CreateDeviceForm) => {
     createDeviceMutation.mutate({ data }, {
-      onSuccess: () => {
+      onSuccess: (device) => {
         toast.success('Dispositivo registrado com sucesso');
         queryClient.invalidateQueries({ queryKey: ['/api/devices'] });
-        setIsCreateOpen(false);
+        setCreatedDevice(device as Device);
         reset();
       },
       onError: () => {
         toast.error('Erro ao registrar dispositivo');
       }
     });
+  };
+
+  const handleDownloadInstaller = async (platform: 'linux' | 'windows') => {
+    if (!createdDevice) return;
+    setIsDownloading(platform);
+    try {
+      const token = localStorage.getItem('rmm_token');
+      const res = await fetch(`/api/devices/${createdDevice.id}/installer?platform=${platform}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error('Falha ao gerar instalador');
+      const blob = await res.blob();
+      const filename = platform === 'linux' ? 'install-rmm-agent.sh' : 'install-rmm-agent.ps1';
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success('Instalador baixado. Copie para o dispositivo e execute.');
+    } catch {
+      toast.error('Erro ao baixar o instalador');
+    } finally {
+      setIsDownloading(null);
+    }
+  };
+
+  const closeCreateFlow = () => {
+    setIsCreateOpen(false);
+    setCreatedDevice(null);
   };
 
   const handleDelete = (id: number, e: React.MouseEvent) => {
@@ -80,39 +114,103 @@ export default function Devices() {
           <p className="text-muted-foreground">Gerenciamento e status do inventário</p>
         </div>
         
-        <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+        <Dialog open={isCreateOpen} onOpenChange={(open) => { setIsCreateOpen(open); if (!open) setCreatedDevice(null); }}>
           <DialogTrigger asChild>
             <Button className="font-mono uppercase tracking-wider">
               <Plus className="w-4 h-4 mr-2" />
               Novo Agente
             </Button>
           </DialogTrigger>
-          <DialogContent className="border-border">
-            <DialogHeader>
-              <DialogTitle className="font-mono uppercase tracking-wider">Registrar Novo Dispositivo</DialogTitle>
-            </DialogHeader>
-            <form onSubmit={handleSubmit(onSubmitCreate)} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="name">Nome Amigável</Label>
-                <Input id="name" className="font-mono text-sm" placeholder="Servidor BD 01" {...register('name')} />
-                {errors.name && <span className="text-destructive text-xs">{errors.name.message}</span>}
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="hostname">Hostname</Label>
-                <Input id="hostname" className="font-mono text-sm" placeholder="srv-db-01.corp.local" {...register('hostname')} />
-                {errors.hostname && <span className="text-destructive text-xs">{errors.hostname.message}</span>}
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="description">Descrição (Opcional)</Label>
-                <Input id="description" className="font-mono text-sm" placeholder="Banco de dados principal" {...register('description')} />
-              </div>
-              <DialogFooter className="mt-6">
-                <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>Cancelar</Button>
-                <Button type="submit" disabled={createDeviceMutation.isPending}>
-                  {createDeviceMutation.isPending ? 'Registrando...' : 'Registrar Dispositivo'}
-                </Button>
-              </DialogFooter>
-            </form>
+          <DialogContent className="border-border sm:max-w-md">
+            {!createdDevice ? (
+              <>
+                <DialogHeader>
+                  <DialogTitle className="font-mono uppercase tracking-wider">Registrar Novo Dispositivo</DialogTitle>
+                  <DialogDescription>Leva 10 segundos. Depois é só baixar e rodar o instalador.</DialogDescription>
+                </DialogHeader>
+                <form onSubmit={handleSubmit(onSubmitCreate)} className="space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="name">Nome Amigável</Label>
+                    <Input id="name" className="font-mono text-sm" placeholder="Servidor BD 01" autoFocus {...register('name')} />
+                    {errors.name && <span className="text-destructive text-xs">{errors.name.message}</span>}
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="hostname">Hostname</Label>
+                    <Input id="hostname" className="font-mono text-sm" placeholder="srv-db-01.corp.local" {...register('hostname')} />
+                    {errors.hostname && <span className="text-destructive text-xs">{errors.hostname.message}</span>}
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="description">Descrição (Opcional)</Label>
+                    <Input id="description" className="font-mono text-sm" placeholder="Banco de dados principal" {...register('description')} />
+                  </div>
+                  <DialogFooter className="mt-6">
+                    <Button type="button" variant="outline" onClick={closeCreateFlow}>Cancelar</Button>
+                    <Button type="submit" disabled={createDeviceMutation.isPending}>
+                      {createDeviceMutation.isPending ? 'Registrando...' : 'Registrar Dispositivo'}
+                    </Button>
+                  </DialogFooter>
+                </form>
+              </>
+            ) : (
+              <>
+                <DialogHeader>
+                  <DialogTitle className="font-mono uppercase tracking-wider flex items-center gap-2">
+                    <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+                    Dispositivo Registrado
+                  </DialogTitle>
+                  <DialogDescription>
+                    Agora baixe o instalador e execute-o em <span className="font-mono text-foreground">{createdDevice.hostname}</span>. Ele já vem configurado — sem edição manual.
+                  </DialogDescription>
+                </DialogHeader>
+
+                <div className="grid grid-cols-2 gap-3 mt-2">
+                  <Button
+                    variant="outline"
+                    className="font-mono h-auto py-3 flex-col gap-1.5"
+                    disabled={isDownloading !== null}
+                    onClick={() => handleDownloadInstaller('linux')}
+                  >
+                    <Terminal className="w-5 h-5" />
+                    <span>{isDownloading === 'linux' ? 'Gerando...' : 'Linux (.sh)'}</span>
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="font-mono h-auto py-3 flex-col gap-1.5"
+                    disabled={isDownloading !== null}
+                    onClick={() => handleDownloadInstaller('windows')}
+                  >
+                    <Download className="w-5 h-5" />
+                    <span>{isDownloading === 'windows' ? 'Gerando...' : 'Windows (.ps1)'}</span>
+                  </Button>
+                </div>
+
+                <div className="space-y-2 mt-2">
+                  <Label className="text-xs text-muted-foreground">Rode no dispositivo alvo</Label>
+                  <div className="flex items-center gap-2 rounded-md border border-border bg-secondary/40 px-3 py-2">
+                    <code className="text-xs font-mono flex-1 truncate">sudo bash install-rmm-agent.sh</code>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-6 w-6 shrink-0"
+                      onClick={() => {
+                        navigator.clipboard.writeText('sudo bash install-rmm-agent.sh');
+                        toast.success('Comando copiado');
+                      }}
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">No Windows, use PowerShell como Administrador: <code className="font-mono">.\install-rmm-agent.ps1</code></p>
+                </div>
+
+                <DialogFooter className="mt-4">
+                  <Button variant="outline" onClick={closeCreateFlow}>Fechar</Button>
+                  <Link href={`/dispositivos/${createdDevice.id}`}>
+                    <Button onClick={closeCreateFlow}>Ver Dispositivo</Button>
+                  </Link>
+                </DialogFooter>
+              </>
+            )}
           </DialogContent>
         </Dialog>
       </div>
