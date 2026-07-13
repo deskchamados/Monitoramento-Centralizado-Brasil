@@ -13,8 +13,9 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Server, Activity, HardDrive, Cpu, Power, RefreshCw, LogOut, ArrowDownToLine, Terminal, Download } from 'lucide-react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { Server, Activity, HardDrive, Cpu, Power, RefreshCw, LogOut, ArrowDownToLine, Terminal, Download, Copy } from 'lucide-react';
 import { LineChart, Line, AreaChart, Area, XAxis, YAxis, CartesianGrid, ResponsiveContainer, Tooltip as RechartsTooltip } from 'recharts';
 import { toast } from 'sonner';
 
@@ -34,14 +35,36 @@ export default function DeviceDetail() {
   
   const commandMutation = useSendDeviceCommand();
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isInstallOpen, setIsInstallOpen] = useState(false);
+  const [installLinks, setInstallLinks] = useState<{ windowsOneLiner: string; linuxOneLiner: string } | null>(null);
+  const [isLoadingLinks, setIsLoadingLinks] = useState(false);
+
+  const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem('rmm_token')}` });
+
+  const openInstallDialog = async () => {
+    setIsInstallOpen(true);
+    setIsLoadingLinks(true);
+    try {
+      const res = await fetch(`/api/devices/${deviceId}/install-links`, { headers: authHeader() });
+      if (!res.ok) throw new Error('Falha ao gerar links de instalação');
+      setInstallLinks(await res.json());
+    } catch {
+      toast.error('Erro ao gerar links de instalação');
+      setIsInstallOpen(false);
+    } finally {
+      setIsLoadingLinks(false);
+    }
+  };
+
+  const copyCommand = (text: string) => {
+    navigator.clipboard.writeText(text);
+    toast.success('Comando copiado');
+  };
 
   const handleDownloadInstaller = async (platform: 'linux' | 'windows') => {
     setIsDownloading(true);
     try {
-      const token = localStorage.getItem('rmm_token');
-      const res = await fetch(`/api/devices/${deviceId}/installer?platform=${platform}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await fetch(`/api/devices/${deviceId}/installer?platform=${platform}`, { headers: authHeader() });
       if (!res.ok) throw new Error('Falha ao gerar instalador');
       const blob = await res.blob();
       const filename = platform === 'linux' ? 'install-rmm-agent.sh' : 'install-rmm-agent.ps1';
@@ -113,21 +136,9 @@ export default function DeviceDetail() {
         </div>
         
         <div className="flex flex-wrap gap-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="default" size="sm" className="font-mono" disabled={isDownloading}>
-                <Download className="w-4 h-4 mr-2" /> Baixar Instalador
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => handleDownloadInstaller('linux')} className="font-mono">
-                Linux (.sh)
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => handleDownloadInstaller('windows')} className="font-mono">
-                Windows (.ps1)
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <Button variant="default" size="sm" className="font-mono" onClick={openInstallDialog}>
+            <Download className="w-4 h-4 mr-2" /> Instalar Agente
+          </Button>
           <Button variant="outline" size="sm" className="font-mono" onClick={() => handleCommand('restart')} disabled={device.status !== 'online'}>
             <RefreshCw className="w-4 h-4 mr-2" /> Reiniciar
           </Button>
@@ -349,6 +360,57 @@ export default function DeviceDetail() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      <Dialog open={isInstallOpen} onOpenChange={setIsInstallOpen}>
+        <DialogContent className="border-border sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-mono uppercase tracking-wider">Instalar Agente</DialogTitle>
+            <DialogDescription>
+              Cole o comando no dispositivo <span className="font-mono text-foreground">{device.hostname}</span>. Ele já vem configurado e instala tudo sozinho.
+            </DialogDescription>
+          </DialogHeader>
+
+          {isLoadingLinks || !installLinks ? (
+            <div className="py-8 text-center font-mono text-sm text-muted-foreground">Gerando links...</div>
+          ) : (
+            <div className="space-y-3 mt-2">
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">Windows — cole no PowerShell (já eleva e instala tudo)</Label>
+                <div className="flex items-center gap-2 rounded-md border border-border bg-secondary/40 px-3 py-2">
+                  <code className="text-xs font-mono flex-1 truncate">{installLinks.windowsOneLiner}</code>
+                  <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" onClick={() => copyCommand(installLinks.windowsOneLiner)}>
+                    <Copy className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">Linux/macOS — cole no terminal</Label>
+                <div className="flex items-center gap-2 rounded-md border border-border bg-secondary/40 px-3 py-2">
+                  <code className="text-xs font-mono flex-1 truncate">{installLinks.linuxOneLiner}</code>
+                  <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" onClick={() => copyCommand(installLinks.linuxOneLiner)}>
+                    <Copy className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">Prefere baixar o arquivo em vez de colar o comando?</p>
+              <div className="grid grid-cols-2 gap-3">
+                <Button variant="outline" className="font-mono h-auto py-2.5 flex-col gap-1" disabled={isDownloading} onClick={() => handleDownloadInstaller('linux')}>
+                  <Terminal className="w-4 h-4" />
+                  <span className="text-xs">Linux (.sh)</span>
+                </Button>
+                <Button variant="outline" className="font-mono h-auto py-2.5 flex-col gap-1" disabled={isDownloading} onClick={() => handleDownloadInstaller('windows')}>
+                  <Download className="w-4 h-4" />
+                  <span className="text-xs">Windows (.ps1)</span>
+                </Button>
+              </div>
+            </div>
+          )}
+
+          <DialogFooter className="mt-2">
+            <Button variant="outline" onClick={() => setIsInstallOpen(false)}>Fechar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

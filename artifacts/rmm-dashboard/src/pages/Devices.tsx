@@ -28,7 +28,7 @@ export default function Devices() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'online' | 'offline'>('all');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [createdDevice, setCreatedDevice] = useState<Device | null>(null);
+  const [createdDevice, setCreatedDevice] = useState<(Device & { registrationKey?: string }) | null>(null);
   const [isDownloading, setIsDownloading] = useState<'linux' | 'windows' | null>(null);
   const queryClient = useQueryClient();
 
@@ -49,7 +49,7 @@ export default function Devices() {
       onSuccess: (device) => {
         toast.success('Dispositivo registrado com sucesso');
         queryClient.invalidateQueries({ queryKey: ['/api/devices'] });
-        setCreatedDevice(device as Device);
+        setCreatedDevice(device as Device & { registrationKey?: string });
         reset();
       },
       onError: () => {
@@ -89,6 +89,14 @@ export default function Devices() {
     setIsCreateOpen(false);
     setCreatedDevice(null);
   };
+
+  const serverOrigin = window.location.origin;
+  const windowsOneLiner = createdDevice
+    ? `irm "${serverOrigin}/api/devices/${createdDevice.id}/installer.ps1?key=${createdDevice.registrationKey}" | iex`
+    : '';
+  const linuxOneLiner = createdDevice
+    ? `curl -fsSL "${serverOrigin}/api/devices/${createdDevice.id}/installer.sh?key=${createdDevice.registrationKey}" | sudo bash`
+    : '';
 
   const handleDelete = (id: number, e: React.MouseEvent) => {
     e.preventDefault();
@@ -163,44 +171,56 @@ export default function Devices() {
                   </DialogDescription>
                 </DialogHeader>
 
-                <div className="grid grid-cols-2 gap-3 mt-2">
-                  <Button
-                    variant="outline"
-                    className="font-mono h-auto py-3 flex-col gap-1.5"
-                    disabled={isDownloading !== null}
-                    onClick={() => handleDownloadInstaller('linux')}
-                  >
-                    <Terminal className="w-5 h-5" />
-                    <span>{isDownloading === 'linux' ? 'Gerando...' : 'Linux (.sh)'}</span>
-                  </Button>
-                  <Button
-                    variant="outline"
-                    className="font-mono h-auto py-3 flex-col gap-1.5"
-                    disabled={isDownloading !== null}
-                    onClick={() => handleDownloadInstaller('windows')}
-                  >
-                    <Download className="w-5 h-5" />
-                    <span>{isDownloading === 'windows' ? 'Gerando...' : 'Windows (.ps1)'}</span>
-                  </Button>
-                </div>
-
-                <div className="space-y-2 mt-2">
-                  <Label className="text-xs text-muted-foreground">Rode no dispositivo alvo</Label>
-                  <div className="flex items-center gap-2 rounded-md border border-border bg-secondary/40 px-3 py-2">
-                    <code className="text-xs font-mono flex-1 truncate">sudo bash install-rmm-agent.sh</code>
+                <div className="space-y-3 mt-2">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-muted-foreground">Windows — cole no PowerShell (já eleva e instala tudo)</Label>
+                    <div className="flex items-center gap-2 rounded-md border border-border bg-secondary/40 px-3 py-2">
+                      <code className="text-xs font-mono flex-1 truncate">{windowsOneLiner}</code>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6 shrink-0"
+                        onClick={() => { navigator.clipboard.writeText(windowsOneLiner); toast.success('Comando copiado'); }}
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-muted-foreground">Linux/macOS — cole no terminal</Label>
+                    <div className="flex items-center gap-2 rounded-md border border-border bg-secondary/40 px-3 py-2">
+                      <code className="text-xs font-mono flex-1 truncate">{linuxOneLiner}</code>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6 shrink-0"
+                        onClick={() => { navigator.clipboard.writeText(linuxOneLiner); toast.success('Comando copiado'); }}
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">Prefere baixar o arquivo em vez de colar o comando?</p>
+                  <div className="grid grid-cols-2 gap-3">
                     <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6 shrink-0"
-                      onClick={() => {
-                        navigator.clipboard.writeText('sudo bash install-rmm-agent.sh');
-                        toast.success('Comando copiado');
-                      }}
+                      variant="outline"
+                      className="font-mono h-auto py-2.5 flex-col gap-1"
+                      disabled={isDownloading !== null}
+                      onClick={() => handleDownloadInstaller('linux')}
                     >
-                      <Copy className="w-3.5 h-3.5" />
+                      <Terminal className="w-4 h-4" />
+                      <span className="text-xs">{isDownloading === 'linux' ? 'Gerando...' : 'Linux (.sh)'}</span>
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="font-mono h-auto py-2.5 flex-col gap-1"
+                      disabled={isDownloading !== null}
+                      onClick={() => handleDownloadInstaller('windows')}
+                    >
+                      <Download className="w-4 h-4" />
+                      <span className="text-xs">{isDownloading === 'windows' ? 'Gerando...' : 'Windows (.ps1)'}</span>
                     </Button>
                   </div>
-                  <p className="text-xs text-muted-foreground">No Windows, use PowerShell como Administrador: <code className="font-mono">.\install-rmm-agent.ps1</code></p>
                 </div>
 
                 <DialogFooter className="mt-4">

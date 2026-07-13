@@ -50,6 +50,21 @@ function buildServerUrl(req: AuthRequest): string {
   return `${protocol}://${req.get("host")}`;
 }
 
+// Self-relaunch snippet embedded at the top of the Windows installer: if not
+// running elevated, it re-invokes itself via `irm | iex` in a new elevated
+// process and exits the current (unprivileged) one. Works identically whether
+// the script is being piped straight from the one-liner or run from a saved
+// .ps1 file, since it always re-fetches the canonical install URL.
+function buildElevationSnippet(installUrl: string): string {
+  return `$currentUser = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+if (-not $currentUser.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+  Write-Host "==> Privilegios de Administrador necessarios. Solicitando elevacao..."
+  $elevateCmd = "irm '${installUrl}' | iex"
+  Start-Process powershell.exe -Verb RunAs -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", $elevateCmd)
+  exit 0
+}`;
+}
+
 function buildLinuxInstaller(serverUrl: string, registrationKey: string, hostname: string): string {
   return `#!/usr/bin/env bash
 # Instalador do Agente RMM — gerado automaticamente para "${hostname}"
@@ -132,10 +147,11 @@ fi
 `;
 }
 
-function buildWindowsInstaller(serverUrl: string, registrationKey: string, hostname: string): string {
+function buildWindowsInstaller(serverUrl: string, registrationKey: string, hostname: string, deviceId: number): string {
+  const installUrl = `${serverUrl}/api/devices/${deviceId}/installer.ps1?key=${encodeURIComponent(registrationKey)}`;
   return `# Instalador do Agente RMM — gerado automaticamente para "${hostname}"
-# Execute no PowerShell como Administrador:
-#   Set-ExecutionPolicy Bypass -Scope Process -Force; .\\install-rmm-agent.ps1
+# Execute como Administrador (o script se eleva automaticamente se necessario):
+#   irm "${installUrl}" | iex
 
 $ErrorActionPreference = "Stop"
 
@@ -144,28 +160,37 @@ $RegistrationKey = "${registrationKey}"
 $InstallDir = "$env:ProgramData\\RMMAgent"
 $TaskName = "RMMAgent"
 
-$currentUser = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
-if (-not $currentUser.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-  Write-Error "Este instalador precisa ser executado como Administrador."
-  exit 1
+${buildElevationSnippet(installUrl)}
+
+function Get-NodeExe {
+  $cmd = Get-Command node.exe -ErrorAction SilentlyContinue
+  if ($cmd) { return $cmd.Source }
+  $fallback = "$env:ProgramFiles\\nodejs\\node.exe"
+  if (Test-Path $fallback) { return $fallback }
+  return $null
 }
 
 Write-Host "==> Verificando Node.js..."
-$node = Get-Command node.exe -ErrorAction SilentlyContinue
-if (-not $node) {
+$NodePath = Get-NodeExe
+if (-not $NodePath) {
   Write-Host "==> Node.js não encontrado. Baixando e instalando..."
   $installerPath = "$env:TEMP\\node-setup.msi"
   Invoke-WebRequest -Uri "https://nodejs.org/dist/v20.18.1/node-v20.18.1-x64.msi" -OutFile $installerPath -UseBasicParsing
   Start-Process msiexec.exe -ArgumentList "/i", "\`"$installerPath\`"", "/quiet", "/norestart" -Wait
   Remove-Item $installerPath -Force -ErrorAction SilentlyContinue
-  $env:Path = "$env:Path;C:\\Program Files\\nodejs\\"
-  $node = Get-Command node.exe -ErrorAction SilentlyContinue
-  if (-not $node) {
-    Write-Error "Falha ao instalar o Node.js automaticamente. Instale o Node.js 18+ manualmente e execute este script novamente."
+
+  # Refresh PATH for the current process from both Machine and User scopes —
+  # msiexec updates the registry, not this process's environment.
+  $machinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
+  $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+  $env:Path = "$machinePath;$userPath"
+
+  $NodePath = Get-NodeExe
+  if (-not $NodePath) {
+    Write-Error "Falha ao instalar o Node.js automaticamente. Instale o Node.js 18+ manualmente (https://nodejs.org) e execute este script novamente."
     exit 1
   }
 }
-$NodePath = $node.Source
 Write-Host "==> Node.js encontrado em $NodePath"
 
 Write-Host "==> Baixando o agente..."
@@ -222,7 +247,7 @@ router.get("/devices/:id/installer", requireAuth, async (req: AuthRequest, res) 
     const serverUrl = buildServerUrl(req);
     const script = platform === "linux"
       ? buildLinuxInstaller(serverUrl, device.registrationKey, device.hostname)
-      : buildWindowsInstaller(serverUrl, device.registrationKey, device.hostname);
+      : buildWindowsInstaller(serverUrl, device.registrationKey, device.hostname, device.id);
 
     const filename = platform === "linux" ? "install-rmm-agent.sh" : "install-rmm-agent.ps1";
 
@@ -233,6 +258,77 @@ router.get("/devices/:id/installer", requireAuth, async (req: AuthRequest, res) 
     res.send(script);
   } catch (err) {
     req.log.error({ err }, "Erro ao gerar instalador");
+    res.status(500).json({ error: "Erro interno do servidor" });
+  }
+});
+
+// GET /api/devices/:id/installer.sh?key=<registrationKey>
+// GET /api/devices/:id/installer.ps1?key=<registrationKey>
+//
+// Public (no session/Bearer auth) — these are meant to be fetched directly by
+// `curl | sudo bash` / `irm | iex` running ON the target device, which has no
+// browser session. Authorization instead comes from the registration key
+// itself, which is already embedded (equally exposed) inside the downloadable
+// installer files served by the authenticated /installer endpoint above.
+async function servePublicInstaller(
+  req: AuthRequest,
+  res: import("express").Response,
+  platform: "linux" | "windows",
+) {
+  try {
+    const id = parseInt(req.params["id"] as string);
+    if (isNaN(id)) { res.status(400).send("ID de dispositivo inválido"); return; }
+
+    const key = String(req.query["key"] ?? "");
+    if (!key) { res.status(401).send("Chave de registro ausente"); return; }
+
+    const [device] = await db.select().from(devicesTable).where(eq(devicesTable.id, id));
+    if (!device || !device.registrationKey || device.registrationKey !== key) {
+      res.status(403).send("Chave de registro inválida");
+      return;
+    }
+
+    const serverUrl = buildServerUrl(req);
+    const script = platform === "linux"
+      ? buildLinuxInstaller(serverUrl, device.registrationKey, device.hostname)
+      : buildWindowsInstaller(serverUrl, device.registrationKey, device.hostname, device.id);
+
+    await logAudit(req, "device.installer_run", "device", id, `Instalador (${platform}) executado via link direto para ${device.hostname}`);
+
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.send(script);
+  } catch (err) {
+    req.log.error({ err }, "Erro ao gerar instalador público");
+    res.status(500).send("Erro interno do servidor");
+  }
+}
+
+router.get("/devices/:id/installer.sh", (req: AuthRequest, res) => servePublicInstaller(req, res, "linux"));
+router.get("/devices/:id/installer.ps1", (req: AuthRequest, res) => servePublicInstaller(req, res, "windows"));
+
+// GET /api/devices/:id/install-links — authenticated. Returns ready-to-paste
+// one-liner commands (which embed the registration key) so the dashboard
+// doesn't need to expose the raw key anywhere except here, on demand.
+router.get("/devices/:id/install-links", requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const id = parseInt(req.params["id"] as string);
+    if (isNaN(id)) { res.status(400).json({ error: "ID inválido" }); return; }
+
+    const [device] = await db.select().from(devicesTable).where(eq(devicesTable.id, id));
+    if (!device) { res.status(404).json({ error: "Dispositivo não encontrado" }); return; }
+    if (!device.registrationKey) {
+      res.status(409).json({ error: "Dispositivo não possui chave de registro" });
+      return;
+    }
+
+    const serverUrl = buildServerUrl(req);
+    const key = encodeURIComponent(device.registrationKey);
+    const windowsOneLiner = `irm "${serverUrl}/api/devices/${id}/installer.ps1?key=${key}" | iex`;
+    const linuxOneLiner = `curl -fsSL "${serverUrl}/api/devices/${id}/installer.sh?key=${key}" | sudo bash`;
+
+    res.json({ windowsOneLiner, linuxOneLiner });
+  } catch (err) {
+    req.log.error({ err }, "Erro ao gerar links de instalação");
     res.status(500).json({ error: "Erro interno do servidor" });
   }
 });

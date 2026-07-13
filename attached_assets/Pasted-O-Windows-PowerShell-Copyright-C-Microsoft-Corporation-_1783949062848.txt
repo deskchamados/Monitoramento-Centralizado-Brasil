@@ -1,0 +1,147 @@
+O Windows PowerShell
+Copyright (C) Microsoft Corporation. Todos os direitos reservados.
+
+Instale o PowerShell mais recente para obter novos recursos e aprimoramentos! https://aka.ms/PSWindows
+
+PS C:\Users\USUARIO> # Instalador do Agente RMM — gerado automaticamente para "loja 1"
+PS C:\Users\USUARIO> # Execute no PowerShell como Administrador:
+PS C:\Users\USUARIO> #   Set-ExecutionPolicy Bypass -Scope Process -Force; .\install-rmm-agent.ps1
+PS C:\Users\USUARIO>
+PS C:\Users\USUARIO> $ErrorActionPreference = "Stop"
+PS C:\Users\USUARIO>
+PS C:\Users\USUARIO> $ServerUrl = "https://1dbd7d6c-c9ce-4953-9639-acc683612210-00-u2xwmniskhkz.janeway.replit.dev"
+PS C:\Users\USUARIO> $RegistrationKey = "FCDC591DD009D66CD24DF98DED3997B3"
+PS C:\Users\USUARIO> $InstallDir = "$env:ProgramData\RMMAgent"
+PS C:\Users\USUARIO> $TaskName = "RMMAgent"
+PS C:\Users\USUARIO>
+PS C:\Users\USUARIO> $currentUser = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+PS C:\Users\USUARIO> if (-not $currentUser.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+>>   Write-Error "Este instalador precisa ser executado como Administrador."
+>>   exit 1
+>> }
+if (-not $currentUser.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+  Write-Error "Este instalador precisa ser executado como Administrador."
+  exit 1
+} : Este instalador precisa ser executado como Administrador.
+No linha:2 caractere:3
++   Write-Error "Este instalador precisa ser executado como Administrad ...
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [Write-Error], WriteErrorException
+    + FullyQualifiedErrorId : Microsoft.PowerShell.Commands.WriteErrorException
+
+PS C:\Users\USUARIO>
+PS C:\Users\USUARIO> Write-Host "==> Verificando Node.js..."
+==> Verificando Node.js...
+PS C:\Users\USUARIO> $node = Get-Command node.exe -ErrorAction SilentlyContinue
+PS C:\Users\USUARIO> if (-not $node) {
+>>   Write-Host "==> Node.js não encontrado. Baixando e instalando..."
+>>   $installerPath = "$env:TEMP\node-setup.msi"
+>>   Invoke-WebRequest -Uri "https://nodejs.org/dist/v20.18.1/node-v20.18.1-x64.msi" -OutFile $installerPath -UseBasicParsing
+>>   Start-Process msiexec.exe -ArgumentList "/i", "`"$installerPath`"", "/quiet", "/norestart" -Wait
+>>   Remove-Item $installerPath -Force -ErrorAction SilentlyContinue
+>>   $env:Path = "$env:Path;C:\Program Files\nodejs\"
+>>   $node = Get-Command node.exe -ErrorAction SilentlyContinue
+>>   if (-not $node) {
+>>     Write-Error "Falha ao instalar o Node.js automaticamente. Instale o Node.js 18+ manualmente e execute este script novamente."
+>>     exit 1
+>>   }
+>> }
+==> Node.js não encontrado. Baixando e instalando...
+if (-not $node) {
+  Write-Host "==> Node.js não encontrado. Baixando e instalando..."
+  $installerPath = "$env:TEMP\node-setup.msi"
+  Invoke-WebRequest -Uri "https://nodejs.org/dist/v20.18.1/node-v20.18.1-x64.msi" -OutFile $installerPath
+-UseBasicParsing
+  Start-Process msiexec.exe -ArgumentList "/i", "`"$installerPath`"", "/quiet", "/norestart" -Wait
+  Remove-Item $installerPath -Force -ErrorAction SilentlyContinue
+  $env:Path = "$env:Path;C:\Program Files\nodejs\"
+  $node = Get-Command node.exe -ErrorAction SilentlyContinue
+  if (-not $node) {
+    Write-Error "Falha ao instalar o Node.js automaticamente. Instale o Node.js 18+ manualmente e execute este script
+novamente."
+    exit 1
+  }
+} : Falha ao instalar o Node.js automaticamente. Instale o Node.js 18+ manualmente e execute este script novamente.
+No linha:10 caractere:5
++     Write-Error "Falha ao instalar o Node.js automaticamente. Instale ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [Write-Error], WriteErrorException
+    + FullyQualifiedErrorId : Microsoft.PowerShell.Commands.WriteErrorException
+
+PS C:\Users\USUARIO> $NodePath = $node.Source
+PS C:\Users\USUARIO> Write-Host "==> Node.js encontrado em $NodePath"
+==> Node.js encontrado em
+PS C:\Users\USUARIO>
+PS C:\Users\USUARIO> Write-Host "==> Baixando o agente..."
+==> Baixando o agente...
+PS C:\Users\USUARIO> New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
+PS C:\Users\USUARIO> Invoke-WebRequest -Uri "$ServerUrl/api/agent/rmm-agent.mjs" -OutFile "$InstallDir\rmm-agent.mjs" -UseBasicParsing
+PS C:\Users\USUARIO>
+PS C:\Users\USUARIO> [Environment]::SetEnvironmentVariable("RMM_SERVER", $ServerUrl, "Machine")
+Exceção ao chamar "SetEnvironmentVariable" com "3" argumento(s): "Acesso ao Registro solicitado não é permitido."
+No linha:1 caractere:1
++ [Environment]::SetEnvironmentVariable("RMM_SERVER", $ServerUrl, "Mach ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [], ParentContainsErrorRecordException
+    + FullyQualifiedErrorId : SecurityException
+
+PS C:\Users\USUARIO> [Environment]::SetEnvironmentVariable("RMM_KEY", $RegistrationKey, "Machine")
+Exceção ao chamar "SetEnvironmentVariable" com "3" argumento(s): "Acesso ao Registro solicitado não é permitido."
+No linha:1 caractere:1
++ [Environment]::SetEnvironmentVariable("RMM_KEY", $RegistrationKey, "M ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [], ParentContainsErrorRecordException
+    + FullyQualifiedErrorId : SecurityException
+
+PS C:\Users\USUARIO>
+PS C:\Users\USUARIO> Write-Host "==> Configurando tarefa agendada para iniciar no boot..."
+==> Configurando tarefa agendada para iniciar no boot...
+PS C:\Users\USUARIO> Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
+PS C:\Users\USUARIO>
+PS C:\Users\USUARIO> $action = New-ScheduledTaskAction -Execute $NodePath -Argument "`"$InstallDir\rmm-agent.mjs`"" -WorkingDirectory $InstallDir
+New-ScheduledTaskAction : Não é possível validar o argumento no parâmetro 'Execute'. O argumento é nulo ou vazio.
+Forneça um argumento que não seja nulo ou vazio e tente o comando novamente.
+No linha:1 caractere:44
++ $action = New-ScheduledTaskAction -Execute $NodePath -Argument "`"$In ...
++                                            ~~~~~~~~~
+    + CategoryInfo          : InvalidData: (:) [New-ScheduledTaskAction], ParentContainsErrorRecordException
+    + FullyQualifiedErrorId : ParameterArgumentValidationError,New-ScheduledTaskAction
+
+PS C:\Users\USUARIO> $trigger = New-ScheduledTaskTrigger -AtStartup
+PS C:\Users\USUARIO> $settings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+PS C:\Users\USUARIO> $principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
+PS C:\Users\USUARIO>
+PS C:\Users\USUARIO> Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force | Out-Null
+Register-ScheduledTask : Não é possível validar o argumento no parâmetro 'Action'. O argumento é nulo ou vazio.
+Forneça um argumento que não seja nulo ou vazio e tente o comando novamente.
+No linha:1 caractere:52
++ Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $ ...
++                                                    ~~~~~~~
+    + CategoryInfo          : InvalidData: (:) [Register-ScheduledTask], ParentContainsErrorRecordException
+    + FullyQualifiedErrorId : ParameterArgumentValidationError,Register-ScheduledTask
+
+PS C:\Users\USUARIO>
+PS C:\Users\USUARIO> Write-Host "==> Iniciando o agente..."
+==> Iniciando o agente...
+PS C:\Users\USUARIO> Start-ScheduledTask -TaskName $TaskName
+Start-ScheduledTask : O sistema não pode encontrar o arquivo especificado.
+No linha:1 caractere:1
++ Start-ScheduledTask -TaskName $TaskName
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (PS_ScheduledTask:Root/Microsoft/...S_ScheduledTask) [Start-ScheduledTas
+   k], CimException
+    + FullyQualifiedErrorId : HRESULT 0x80070002,Start-ScheduledTask
+
+PS C:\Users\USUARIO>
+PS C:\Users\USUARIO> Start-Sleep -Seconds 2
+PS C:\Users\USUARIO> $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+PS C:\Users\USUARIO> if ($task -and $task.State -ne "Disabled") {
+>>   Write-Host ""
+>>   Write-Host "✅ Agente RMM instalado e em execução com sucesso!"
+>>   Write-Host "   Servidor: $ServerUrl"
+>> } else {
+>>   Write-Warning "A tarefa foi criada, mas pode não estar em execução. Verifique com: Get-ScheduledTask -TaskName $TaskName"
+>> }
+AVISO: A tarefa foi criada, mas pode não estar em execução. Verifique com: Get-ScheduledTask -TaskName RMMAgent
+PS C:\Users\USUARIO> ^C
+PS C:\Users\USUARIO>

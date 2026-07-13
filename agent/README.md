@@ -5,18 +5,20 @@ Agente de monitoramento para dispositivos Windows, Linux e macOS.
 ## Instalação (automática — recomendada)
 
 1. No painel RMM, acesse **Dispositivos** → **Novo Agente**, preencha o nome e o hostname e registre.
-2. Abra o dispositivo criado e clique em **Baixar Instalador** → escolha **Linux (.sh)** ou **Windows (.ps1)**.
-3. Copie o arquivo baixado para o dispositivo que será monitorado e execute:
+2. No passo seguinte (ou depois, no dispositivo → **Instalar Agente**), copie o comando de uma linha para a plataforma desejada.
+3. Cole e execute no dispositivo alvo — **não precisa baixar arquivo nenhum**:
 
-   **Linux/macOS** (como root):
-   ```bash
-   sudo bash install-rmm-agent.sh
-   ```
-
-   **Windows** (PowerShell como Administrador):
+   **Windows** — abra o PowerShell (não precisa ser como Administrador; o próprio comando se eleva) e cole:
    ```powershell
-   Set-ExecutionPolicy Bypass -Scope Process -Force; .\install-rmm-agent.ps1
+   irm "https://SEU-SERVIDOR/api/devices/ID/installer.ps1?key=CHAVE" | iex
    ```
+
+   **Linux/macOS** — abra um terminal e cole:
+   ```bash
+   curl -fsSL "https://SEU-SERVIDOR/api/devices/ID/installer.sh?key=CHAVE" | sudo bash
+   ```
+
+Prefere um arquivo em vez de colar o comando? O painel também oferece o download do `.sh`/`.ps1` equivalente, com o mesmo conteúdo (o comando de uma linha é só um jeito mais rápido de rodar o mesmo instalador direto do servidor, sem passar por um arquivo local).
 
 O instalador já vem com o endereço do servidor e a chave de registro deste dispositivo embutidos. Ele faz tudo sozinho:
 - Verifica e instala o Node.js automaticamente, se necessário
@@ -50,4 +52,4 @@ O arquivo `rmm-agent.service` é um exemplo de unit systemd, caso queira montar 
 - O agente se autentica com token único por dispositivo, obtido automaticamente no primeiro registro
 - Comandos remotos são autorizados pelo servidor e registrados em auditoria
 - O token do agente é armazenado localmente em `~/.rmm-agent.json` (Linux/macOS) ou na pasta do agente (Windows)
-- O instalador só pode ser baixado por um usuário autenticado no painel (o link inclui a chave de registro do dispositivo)
+- O link/comando de instalação só é gerado para um usuário autenticado no painel; ele embute a chave de registro única daquele dispositivo, que autoriza a instalação sem exigir login no dispositivo alvo — trate esse link como uma credencial e não o compartilhe publicamente
