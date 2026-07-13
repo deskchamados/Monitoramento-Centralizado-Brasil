@@ -35,7 +35,7 @@ export function setupWebSocket(server: Server): WebSocketServer {
 
     try {
       const user = verifyToken(token);
-      logger.info({ ip, userId: user.userId, email: user.email }, "WebSocket client authenticated");
+      logger.info({ ip, userId: user.userId, username: user.username }, "WebSocket client authenticated");
 
       ws.on("error", (err) => {
         logger.error({ err }, "WebSocket error");

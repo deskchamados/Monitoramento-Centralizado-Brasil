@@ -444,7 +444,7 @@ router.post("/devices/:id/command", requireAuth, async (req: AuthRequest, res) =
     await db.insert(eventsTable).values({
       deviceId: id,
       type: `command.${type}`,
-      message: `Comando "${type}" enviado por ${req.user!.email}`,
+      message: `Comando "${type}" enviado por ${req.user!.username}`,
     });
 
     res.json({ commandId: command.id, status: "pending" });

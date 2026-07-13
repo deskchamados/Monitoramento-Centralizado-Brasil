@@ -13,7 +13,7 @@ if (!JWT_SECRET) {
 
 export interface JwtPayload {
   userId: number;
-  email: string;
+  username: string;
   role: string;
 }
 
@@ -51,4 +51,14 @@ export function requireAuth(req: AuthRequest, res: Response, next: NextFunction)
   } catch {
     res.status(401).json({ error: "Token inválido ou expirado" });
   }
+}
+
+export function requireAdmin(req: AuthRequest, res: Response, next: NextFunction): void {
+  requireAuth(req, res, () => {
+    if (req.user?.role !== "admin") {
+      res.status(403).json({ error: "Acesso restrito a administradores" });
+      return;
+    }
+    next();
+  });
 }

@@ -5,20 +5,20 @@ import type { AuthRequest } from "./auth";
 export async function logAudit(
   req: AuthRequest,
   action: string,
-  entity?: string,
-  entityId?: number,
-  details?: string,
+  entity: string,
+  entityId: number | null,
+  details: string,
 ): Promise<void> {
   try {
     await db.insert(auditLogsTable).values({
       userId: req.user?.userId ?? null,
       action,
-      entity: entity ?? null,
+      entity,
       entityId: entityId ?? null,
-      details: details ?? null,
-      ipAddress: req.ip ?? req.socket.remoteAddress ?? null,
+      details,
+      ipAddress: req.ip ?? null,
     });
   } catch {
-    // Audit log failure should not break the main operation
+    // Non-fatal — audit failures must not break main flow
   }
 }
