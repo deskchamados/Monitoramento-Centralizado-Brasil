@@ -5,6 +5,7 @@ import dashboardRouter from "./dashboard";
 import devicesRouter from "./devices";
 import alertsRouter from "./alerts";
 import eventsRouter from "./events";
+import agentRouter from "./agent";
 
 const router: IRouter = Router();
 
@@ -14,5 +15,6 @@ router.use(dashboardRouter);
 router.use(devicesRouter);
 router.use(alertsRouter);
 router.use(eventsRouter);
+router.use(agentRouter);
 
 export default router;

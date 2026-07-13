@@ -2,30 +2,33 @@
 
 Agente de monitoramento para dispositivos Windows, Linux e macOS.
 
-## Requisitos
+## Instalação (automática — recomendada)
 
-- Node.js 18 ou superior
-- Acesso à internet para conectar ao servidor RMM
+1. No painel RMM, acesse **Dispositivos** → **Novo Agente**, preencha o nome e o hostname e registre.
+2. Abra o dispositivo criado e clique em **Baixar Instalador** → escolha **Linux (.sh)** ou **Windows (.ps1)**.
+3. Copie o arquivo baixado para o dispositivo que será monitorado e execute:
 
-## Instalação
+   **Linux/macOS** (como root):
+   ```bash
+   sudo bash install-rmm-agent.sh
+   ```
 
-### 1. Obtenha a chave de registro
+   **Windows** (PowerShell como Administrador):
+   ```powershell
+   Set-ExecutionPolicy Bypass -Scope Process -Force; .\install-rmm-agent.ps1
+   ```
 
-No painel RMM:
-1. Acesse **Dispositivos** → **Novo Dispositivo**
-2. Preencha o nome e hostname
-3. Copie a **Chave de Registro** gerada
+O instalador já vem com o endereço do servidor e a chave de registro deste dispositivo embutidos. Ele faz tudo sozinho:
+- Verifica e instala o Node.js automaticamente, se necessário
+- Baixa o agente
+- Registra o dispositivo no servidor
+- Instala e inicia o agente como serviço do sistema (systemd no Linux, Tarefa Agendada no Windows), com reinício automático em caso de queda ou reboot
 
-### 2. Configure o agente
+Ao final, o dispositivo já aparece **Online** no painel — nenhuma edição manual de arquivos é necessária.
 
-Edite o arquivo `rmm-agent.mjs` e altere:
+## Instalação manual (avançada)
 
-```js
-const SERVER_URL = "https://SEU-SERVIDOR.replit.app";
-const REGISTRATION_KEY = "SUA-CHAVE-DE-REGISTRO";
-```
-
-Ou use variáveis de ambiente:
+Se preferir configurar manualmente, o script do agente está em `rmm-agent.mjs` e pode ser executado com variáveis de ambiente:
 
 ```bash
 export RMM_SERVER="https://meu-rmm.replit.app"
@@ -33,42 +36,7 @@ export RMM_KEY="ABCD1234EFGH5678"
 node rmm-agent.mjs
 ```
 
-### 3. Execute o agente
-
-```bash
-node rmm-agent.mjs
-```
-
-## Instalação como serviço (Linux/systemd)
-
-```bash
-# Copiar arquivos
-sudo mkdir -p /opt/rmm-agent
-sudo cp rmm-agent.mjs /opt/rmm-agent/
-sudo cp rmm-agent.service /etc/systemd/system/
-
-# Editar o serviço com suas credenciais
-sudo nano /etc/systemd/system/rmm-agent.service
-
-# Ativar e iniciar
-sudo systemctl daemon-reload
-sudo systemctl enable rmm-agent
-sudo systemctl start rmm-agent
-
-# Ver logs
-sudo journalctl -u rmm-agent -f
-```
-
-## Instalação como serviço (Windows)
-
-Use o NSSM (https://nssm.cc):
-
-```cmd
-nssm install RMM-Agent "C:\Program Files\nodejs\node.exe" "C:\rmm-agent\rmm-agent.mjs"
-nssm set RMM-Agent AppEnvironmentExtra RMM_SERVER=https://meu-rmm.replit.app
-nssm set RMM-Agent AppEnvironmentExtra RMM_KEY=SUA-CHAVE
-nssm start RMM-Agent
-```
+O arquivo `rmm-agent.service` é um exemplo de unit systemd, caso queira montar o serviço manualmente em vez de usar o instalador automático.
 
 ## O que o agente coleta
 
@@ -79,6 +47,7 @@ nssm start RMM-Agent
 ## Segurança
 
 - Toda comunicação usa HTTPS (TLS)
-- O agente se autentica com token único por dispositivo
+- O agente se autentica com token único por dispositivo, obtido automaticamente no primeiro registro
 - Comandos remotos são autorizados pelo servidor e registrados em auditoria
-- O token do agente é gerado pelo servidor e armazenado localmente em `~/.rmm-agent.json`
+- O token do agente é armazenado localmente em `~/.rmm-agent.json` (Linux/macOS) ou na pasta do agente (Windows)
+- O instalador só pode ser baixado por um usuário autenticado no painel (o link inclui a chave de registro do dispositivo)

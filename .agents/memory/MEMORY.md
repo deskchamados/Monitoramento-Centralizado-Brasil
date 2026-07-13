@@ -1,3 +1,4 @@
 - [RMM AuthProvider placement](rmm-auth-provider.md) — AuthProvider must be inside QueryClientProvider; design subagent put it outside causing "No QueryClient set" runtime crash.
 - [RMM WebSocket auth pattern](rmm-websocket-auth.md) — Browser WS can't set custom headers; pass JWT as `?token=` query param, validate on handshake.
 - [Express 5 params typing](rmm-express5-params.md) — In Express 5, `req.params.id` is `string | string[]`; cast as `req.params["id"] as string` before parseInt.
+- [RMM agent self-installer](rmm-agent-installer.md) — per-device install scripts embed server URL (from request host, not hardcoded) + reg key; do full unattended setup as a service.

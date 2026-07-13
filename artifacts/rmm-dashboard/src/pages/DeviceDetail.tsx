@@ -5,7 +5,7 @@ import {
   useGetDeviceLatestMetrics,
   useListDeviceMetrics,
   useListDeviceEvents,
-  useSendDeviceCommand 
+  useSendDeviceCommand,
 } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -13,7 +13,8 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Server, Activity, HardDrive, Cpu, Power, RefreshCw, LogOut, ArrowDownToLine, Terminal } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Server, Activity, HardDrive, Cpu, Power, RefreshCw, LogOut, ArrowDownToLine, Terminal, Download } from 'lucide-react';
 import { LineChart, Line, AreaChart, Area, XAxis, YAxis, CartesianGrid, ResponsiveContainer, Tooltip as RechartsTooltip } from 'recharts';
 import { toast } from 'sonner';
 
@@ -32,6 +33,33 @@ export default function DeviceDetail() {
   const { data: events } = useListDeviceEvents(deviceId);
   
   const commandMutation = useSendDeviceCommand();
+  const [isDownloading, setIsDownloading] = useState(false);
+
+  const handleDownloadInstaller = async (platform: 'linux' | 'windows') => {
+    setIsDownloading(true);
+    try {
+      const token = localStorage.getItem('rmm_token');
+      const res = await fetch(`/api/devices/${deviceId}/installer?platform=${platform}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error('Falha ao gerar instalador');
+      const blob = await res.blob();
+      const filename = platform === 'linux' ? 'install-rmm-agent.sh' : 'install-rmm-agent.ps1';
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success('Instalador baixado. Execute-o no dispositivo com privilégios de administrador.');
+    } catch {
+      toast.error('Erro ao baixar o instalador');
+    } finally {
+      setIsDownloading(false);
+    }
+  };
 
   const handleCommand = (type: 'restart' | 'shutdown' | 'logoff' | 'update_agent' | 'collect_logs') => {
     if (confirm(`Tem certeza que deseja enviar o comando de ${type.toUpperCase()} para este dispositivo?`)) {
@@ -85,6 +113,21 @@ export default function DeviceDetail() {
         </div>
         
         <div className="flex flex-wrap gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="default" size="sm" className="font-mono" disabled={isDownloading}>
+                <Download className="w-4 h-4 mr-2" /> Baixar Instalador
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => handleDownloadInstaller('linux')} className="font-mono">
+                Linux (.sh)
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleDownloadInstaller('windows')} className="font-mono">
+                Windows (.ps1)
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button variant="outline" size="sm" className="font-mono" onClick={() => handleCommand('restart')} disabled={device.status !== 'online'}>
             <RefreshCw className="w-4 h-4 mr-2" /> Reiniciar
           </Button>
